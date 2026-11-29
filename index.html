@@ -332,6 +332,9 @@
           <button id="stopDel">Delete stop</button>
           <button id="gradRev">Reverse</button>
         </div>
+        <div class="grad-tools" id="irisTools">
+          <button id="irisPick" hidden></button>
+        </div>
         <p class="tip">click ramp to add a stop · drag to move · double-click a stop to delete</p>
         <div class="row" style="margin-top:12px">
           <label>Ramp repeats <span class="val" id="repeatVal">1.0</span></label>
@@ -487,6 +490,7 @@
 </div>
 
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
+<script src="https://snicker02.github.io/shared/gradients.js"></script>
 <script>
 "use strict";
 (function(){
@@ -897,6 +901,9 @@ var PALETTES = [
 ];
 var stops = PALETTES[0][1].map(function(s){ return {t:s[0], c:s[1]}; });
 var selStop = 0;
+// A gradient picked from the shared Iris library renders from its exact 256 colours (irisLut); the stops are a
+// reduced copy for editing. Editing any stop (or choosing a built-in palette) drops back to plain stops.
+var irisLut = null, irisName = '';
 
 var lutCanvas = document.createElement('canvas');
 lutCanvas.width = 256; lutCanvas.height = 1;
@@ -905,12 +912,16 @@ var lutTex = gl.createTexture();
 
 function buildLUT(){
   stops.sort(function(a,b){ return a.t-b.t; });
-  var g = lutCtx.createLinearGradient(0,0,256,0);
-  for(var i=0;i<stops.length;i++){
-    g.addColorStop(Math.min(1,Math.max(0,stops[i].t)), stops[i].c);
-  }
   lutCtx.clearRect(0,0,256,1);
-  lutCtx.fillStyle = g; lutCtx.fillRect(0,0,256,1);
+  if(irisLut){
+    var im = lutCtx.createImageData(256,1); im.data.set(irisLut); lutCtx.putImageData(im,0,0);
+  } else {
+    var g = lutCtx.createLinearGradient(0,0,256,0);
+    for(var i=0;i<stops.length;i++){
+      g.addColorStop(Math.min(1,Math.max(0,stops[i].t)), stops[i].c);
+    }
+    lutCtx.fillStyle = g; lutCtx.fillRect(0,0,256,1);
+  }
   gl.bindTexture(gl.TEXTURE_2D, lutTex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lutCanvas);
@@ -1161,10 +1172,15 @@ function gradDraw(){
   // checker-free dark bed
   gctx.fillStyle='#0a0f0f'; gctx.fillRect(0,0,w,h);
   // ramp
-  var g = gctx.createLinearGradient(gradX(0), 0, gradX(1), 0);
-  for(var i=0;i<stops.length;i++) g.addColorStop(Math.min(1,Math.max(0,stops[i].t)), stops[i].c);
-  gctx.fillStyle = g;
-  gctx.fillRect(gradX(0), 8, gradX(1)-gradX(0), RAMP_H);
+  if(irisLut){
+    gctx.imageSmoothingEnabled = true;
+    gctx.drawImage(lutCanvas, 0, 0, 256, 1, gradX(0), 8, gradX(1)-gradX(0), RAMP_H);
+  } else {
+    var g = gctx.createLinearGradient(gradX(0), 0, gradX(1), 0);
+    for(var i=0;i<stops.length;i++) g.addColorStop(Math.min(1,Math.max(0,stops[i].t)), stops[i].c);
+    gctx.fillStyle = g;
+    gctx.fillRect(gradX(0), 8, gradX(1)-gradX(0), RAMP_H);
+  }
   gctx.strokeStyle='#243333'; gctx.lineWidth=1;
   gctx.strokeRect(gradX(0)+0.5, 8.5, gradX(1)-gradX(0)-1, RAMP_H-1);
   // handles
@@ -1182,7 +1198,17 @@ function gradDraw(){
     gctx.strokeStyle = on ? '#5ee0c0' : '#243333'; gctx.lineWidth = on?2:1; gctx.stroke();
   }
 }
-function refreshRamp(){ buildLUT(); gradDraw(); }
+function refreshRamp(keepIris){
+  if(!keepIris && irisLut){ irisLut = null; irisName = ''; syncIrisOption(); }
+  buildLUT(); gradDraw();
+}
+function syncIrisOption(){
+  var o = cmapSel.querySelector('option[value=iris]');
+  if(!irisLut){ if(o) o.remove(); return; }
+  if(!o){ o = document.createElement('option'); o.value = 'iris'; cmapSel.appendChild(o); }
+  o.textContent = 'Iris · ' + (irisName || 'gradient');
+  cmapSel.value = 'iris';
+}
 
 var dragStop = -1;
 function hitStop(x){
@@ -1256,9 +1282,41 @@ document.getElementById('gradRev').addEventListener('click', function(){
   stops.sort(function(a,b){ return a.t-b.t; });
   selStop = 0;
   document.getElementById('stopColor').value = stops[0].c;
-  refreshRamp();
+  if(irisLut){   // reverse the exact colours too, so an Iris gradient stays exact
+    var rv = new Uint8ClampedArray(1024);
+    for(var k=0;k<256;k++) rv.set(irisLut.subarray((255-k)*4, (255-k)*4+4), k*4);
+    irisLut = rv;
+  }
+  refreshRamp(true);
 });
+// Iris: pick / roll a gradient from the shared snicker02 library, or save this ramp into it
+(function(){
+  var SG = window.SnickerGradients, box = document.getElementById('irisTools');
+  if(!SG || !SG.buttons){ box.hidden = true; return; }
+  box.innerHTML = '';
+  var bs = SG.buttons({
+    title: 'Colour ramp for Petri',
+    onPick: function(rec){
+      irisLut = new Uint8ClampedArray(SG.lut(rec)); irisName = rec.name;
+      stops = SG.stops(rec, 16); selStop = 0;
+      document.getElementById('stopColor').value = stops[0].c;
+      syncIrisOption(); refreshRamp(true);
+    },
+    onError: function(e){ console.warn(e.message); }
+  });
+  var save = document.createElement('button');
+  save.type = 'button'; save.textContent = 'Save to Iris';
+  save.title = 'Put this colour ramp in your shared Iris gradient library';
+  save.addEventListener('click', function(){
+    var d = lutCtx.getImageData(0,0,256,1).data, r;
+    try { r = SG.saveLut('Petri · ' + (irisName || (cmapSel.selectedOptions[0] || {}).textContent || 'ramp'), d, ['petri']); save.textContent = 'Saved ✓'; }
+    catch(e){ save.textContent = 'Save failed'; console.warn(e.message); }
+    setTimeout(function(){ save.textContent = 'Save to Iris'; }, 1800);
+  });
+  box.appendChild(bs[0]); box.appendChild(bs[1]); box.appendChild(save);
+})();
 cmapSel.addEventListener('change', function(){
+  if(this.value === 'iris') return;
   stops = PALETTES[parseInt(this.value,10)][1].map(function(s){ return {t:s[0], c:s[1]}; });
   selStop = 0;
   document.getElementById('stopColor').value = stops[0].c;
