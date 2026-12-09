@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Petri — Reaction-Diffusion Studio</title>
+<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
+<script src="https://snicker02.github.io/snicker-kit.js"></script>
+
 <style>
   :root{
     --bg:#0e1414;
@@ -114,31 +117,21 @@
     #panelToggle{display:block}
   }
   @media (prefers-reduced-motion:reduce){#panel{transition:none}}
-  /* ---- phone tab layout (body.tabbed, set by phoneTabs() in the script) ----
-     The dish is docked on top (left in landscape) and each control group is a tab
-     under it; only the open tab scrolls. */
-  #tabbar{display:none}
-  body.tabbed #app{display:grid;height:100vh;height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:52% minmax(0,1fr)}
-  body.tabbed #stage{grid-row:1;grid-column:1}
-  body.tabbed #panel{grid-row:2;grid-column:1;position:static;transform:none;width:auto;height:auto;min-height:0;
-    box-shadow:none;border-left:0;border-top:1px solid var(--line)}
-  body.tabbed #panelToggle,body.tabbed .head h1{display:none}
-  body.tabbed .head{position:absolute;right:12px;top:14px;margin:0;z-index:4}
-  body.tabbed #tabbar{display:flex;gap:6px;overflow-x:auto;flex:none;padding:8px 10px;border-bottom:1px solid var(--line);scrollbar-width:none}
-  body.tabbed #tabbar::-webkit-scrollbar{display:none}
-  #tabbar .tab{flex:none;white-space:nowrap;min-height:34px;padding:0 13px;border-radius:999px;cursor:pointer;
-    background:var(--panel-2);border:1px solid var(--line);color:var(--ink-dim);font:600 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase}
-  #tabbar .tab.sel{border-color:var(--accent);color:var(--accent)}
-  body.tabbed #panel .scroll > .group{display:none;border-top:0;margin-top:0;padding-top:4px}
-  body.tabbed #panel .scroll > .group.tabon{display:block}
-  body.tabbed #panel .scroll > .group.tabon > .gl-title{display:none}
-  body.tabbed .foot{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-  body.tabbed .hint{bottom:10px}
-  @media (max-height:500px) and (orientation:landscape){
-    body.tabbed #app{grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}
-    body.tabbed #panel{grid-row:1;grid-column:2;border-top:0;border-left:1px solid var(--line)}
-    body.tabbed .head{right:312px}
-  }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   @media (pointer:coarse){
     input[type=range]{height:28px;background:transparent}
     input[type=range]::-webkit-slider-runnable-track{height:3px;background:#22302f;border-radius:3px}
@@ -146,6 +139,14 @@
     input[type=range]::-moz-range-thumb{width:20px;height:20px}
     select,button{min-height:36px}
   }
+  /* snicker-kit: the dish fills the kit's view; control groups become palettes */
+  .sk-view > #stage{position:absolute;inset:0}
+  #panelToggle{display:none!important}
+  .sk-view .brand{display:none}
+  .sk-legacy.group{border:0;padding:0;margin:0}
+  .sk-legacy .row{margin:0}
+  .sk-legacy .btns{gap:4px}
+  .sk-legacy .tip{margin:2px 0}
 </style>
   <meta name="application-name" content="Petri">
 <script src="snicker-ui.js?v=1.0.1"></script>
@@ -478,17 +479,18 @@
           <button id="seed">Seed random</button>
           <button id="clear">Clear</button>
           <button id="play" class="wide primary">Pause</button>
-          <button id="saveBtn" class="wide">Save PNG</button>
-          <button id="shelfBtn" class="wide" title="Shared image shelf: send this frame to another snicker02 app, or load an image from it">⇄ Shelf</button>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <label>Export scale <span class="val" id="expVal">2×</span></label>
-          <input id="exp" type="range" min="1" max="4" step="1" value="2">
         </div>
       </div>
     </div>
     <div class="foot"><div class="mode" id="modeLine">precision: <b id="precLbl">—</b></div></div>
   </aside>
+  <!-- kept for the script: the kit's top bar (Shelf, Export) drives them -->
+  <div hidden>
+    <button id="saveBtn">Save PNG</button>
+    <button id="shelfBtn">Shelf</button>
+    <label>Export scale <span class="val" id="expVal">2×</span></label>
+    <input id="exp" type="range" min="1" max="4" step="1" value="2">
+  </div>
 </div>
 
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
@@ -1048,6 +1050,7 @@ function resize(){
   canvas.width = vw; canvas.height = vh;
 }
 window.addEventListener('resize', resize);
+if(window.ResizeObserver) new ResizeObserver(function(){ resize(); }).observe(canvas);   // the kit docks the dish
 
 var last=performance.now(), acc=0, frames=0, fpsEl=document.getElementById('fps');
 function frame(now){
@@ -1475,36 +1478,7 @@ $('play').addEventListener('click', function(){ P.running=!P.running; this.textC
 $('panelToggle').addEventListener('click', function(){ $('panel').classList.toggle('open'); });
 
 // ------------------------------------------------------------------ phone tabs
-// Each control group becomes a tab directly under the docked dish.
-(function phoneTabs(){
-  var mq = window.matchMedia('(max-width:760px), (max-height:500px) and (orientation:landscape)');
-  var panel = $('panel'), scroll = panel.querySelector('.scroll');
-  var groups = [].slice.call(scroll.querySelectorAll(':scope > .group'));
-  var bar = document.createElement('nav'); bar.id = 'tabbar'; bar.setAttribute('role','tablist');
-  panel.insertBefore(bar, scroll);
-  var btns = groups.map(function(g, i){
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'tab'; b.setAttribute('role','tab');
-    var t = g.querySelector('.gl-title'); b.textContent = t ? t.textContent.trim() : 'Section';
-    b.addEventListener('click', function(){ select(i, true); }); bar.appendChild(b); return b;
-  });
-  var cur = 0;
-  try { var v = +localStorage.getItem('petri.tab'); if (v >= 0 && v < groups.length) cur = v; } catch(e){}
-  function select(i, scroll2){
-    cur = i;
-    groups.forEach(function(g, j){ g.classList.toggle('tabon', j === i); btns[j].classList.toggle('sel', j === i); btns[j].setAttribute('aria-selected', j === i ? 'true' : 'false'); });
-    scroll.scrollTop = 0;
-    if (scroll2) btns[i].scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' });
-    try { localStorage.setItem('petri.tab', String(i)); } catch(e){}
-  }
-  function apply(){
-    document.body.classList.toggle('tabbed', mq.matches);
-    panel.classList.remove('open');
-    select(cur, false);
-    requestAnimationFrame(resize);
-  }
-  if (mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
-  apply();
-})();
+
 
 // ------------------------------------------------------------------ image loading
 function loadImageFile(file){
@@ -1588,6 +1562,36 @@ $('saveBtn').addEventListener('click', function(){
   }, 'image/png');
 });
 
+// the kit's Export panel: render at the next whole scale up, then resample to the size picked
+function resampleCanvas(src, w, h){
+  var cur = src, cw = src.width, ch = src.height;
+  while(cw / 2 >= w && ch / 2 >= h){
+    var t = document.createElement('canvas'); t.width = Math.round(cw / 2); t.height = Math.round(ch / 2);
+    var g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, t.width, t.height);
+    cur = t; cw = t.width; ch = t.height;
+  }
+  var o = document.createElement('canvas'); o.width = w; o.height = h;
+  var g2 = o.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(cur, 0, 0, w, h);
+  return o;
+}
+function exportImage(o){
+  var scale = Math.max(1, Math.min(4, Math.ceil(Math.max(o.w / vw, o.h / vh) - 1e-6)));
+  var c2 = renderPNG(scale);
+  if(!c2){ return false; }
+  if(c2.width !== o.w || c2.height !== o.h) c2 = resampleCanvas(c2, o.w, o.h);
+  c2.toBlob(function(b){
+    var a=document.createElement('a'); a.href=URL.createObjectURL(b);
+    a.download='petri.'+o.ext; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  }, o.mime, o.quality);
+  return true;
+}
+window.petri = {
+  exportImage: exportImage,
+  size: function(){ return [vw, vh]; },
+  presets: PRESETS.map(function(p, i){ return { name: p[0], run: function(){ presetSel.value = i; presetSel.dispatchEvent(new Event('change')); } }; })
+};
+
 // shared image shelf (snicker02.github.io/shared/bridge.js)
 if(window.SnickerShelf){
   window.SnickerShelf.mount({
@@ -1635,6 +1639,43 @@ updateMatEnabled();
 updateEdgeEnabled();
 updateRecEnabled();
 requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* Petri on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each control group
+   becomes a kit section (a floating palette on desktop, a tab on phones); the kit turns its sliders, selects
+   and colors into compact fields that drive the original inputs, so the script above keeps working.
+   MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  if(!window.SnickerKit){ document.body.insertAdjacentHTML('afterbegin','<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The shared controls (snicker-kit.js) did not load from snicker02.github.io.</p>'); return; }
+  var ICONS = { 'Chemistry':'sparkle', 'Image chemistry':'open', 'Diffusion':'warp', 'Faceting':'shape', 'Material':'light', 'Color':'color', 'Motion':'anim', 'Effects':'post', 'Record':'anim', 'Field':'render' };
+  var sections = [].map.call(document.querySelectorAll('#panel .scroll > .group'), function(g, i){
+    var t = g.querySelector('.gl-title'); var title = t ? t.textContent.trim() : 'Section ' + (i + 1);
+    if(t) t.style.display = 'none';
+    return { id: 'g' + i, title: title, icon: ICONS[title] || 'dot', el: g };
+  });
+  var P = window.petri;
+  var kit = SnickerKit.create({
+    app: 'Petri', version: '2.0.0',
+    viewer: $('stage'),
+    sections: sections,
+    presets: P.presets, presetFiles: false,
+    actions: {
+      open: function(){ $('fileIn').click(); },
+      random: function(){ $('seed').click(); },
+      shelf: window.SnickerShelf ? function(){ $('shelfBtn').click(); } : null
+    },
+    export: {
+      formats: ['png', 'jpg', 'webp'], maxSize: 8192,
+      source: function(){ return P.size(); },
+      run: function(o){ if(P.exportImage(o)) kit.toast('Exported ' + o.w + ' × ' + o.h + ' ' + o.ext.toUpperCase()); else kit.toast('Export size too large for this device. Try a smaller size.'); }
+    },
+    keys: [['Space', 'Pause / play'], ['R', 'Seed random'], ['C', 'Clear'], ['S', 'Save PNG (old export scale)'], ['L', 'Flat / lit']],
+    about: 'Gray–Scott reaction–diffusion in the browser. Drag on the dish to seed. Pick a chemistry from Presets, then change any setting: drag a value left or right, and the palette fades so you can see the dish.'
+  });
+  $('app').style.display = 'none';   // the old frame (its panel is now the kit's palettes)
+  window.__kit = kit;
 })();
 </script>
 </body>
